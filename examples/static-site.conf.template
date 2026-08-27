@@ -1,0 +1,18 @@
+server {
+    listen 80;
+    server_name __DOMAIN__;
+
+    root /srv/apps/__APP__;
+    index index.html;
+
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "no-store";
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+        add_header Cache-Control "no-store";
+    }
+}
+

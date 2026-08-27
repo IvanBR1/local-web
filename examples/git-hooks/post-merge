@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+[[ "$(git branch --show-current)" == "main" ]] || exit 0
+
+"__LOCAL_WEB__/bin/local-web" site:add-static __DOMAIN__ __APP__
+"__LOCAL_WEB__/bin/local-web" build __BUILD_SERVICE__
+

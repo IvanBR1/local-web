@@ -1,5 +1,36 @@
 services:
-  mi-next-app:
+  proxy:
+    volumes:
+      - ../mi-next-app/out:/srv/apps/mi-next-app:ro
+
+  mi-next-app-build:
+    profiles: [build]
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+    working_dir: /workspace
+    init: true
+    command: >-
+      sh -lc "if [ ! -f node_modules/.local-web-install-stamp ] ||
+      [ package-lock.json -nt node_modules/.local-web-install-stamp ]; then
+      npm ci && touch node_modules/.local-web-install-stamp; fi;
+      npm run build;
+      owner_uid=$$(stat -c %u package.json);
+      owner_gid=$$(stat -c %g package.json);
+      chown -R $$owner_uid:$$owner_gid out"
+    volumes:
+      - ../mi-next-app:/workspace
+      - mi_next_app_node_modules:/workspace/node_modules
+      - npm_cache:/root/.npm
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - edge
+
+  mi-next-app-dev:
+    profiles: [dev]
     build:
       context: .
       dockerfile: docker/node/Dockerfile
@@ -25,7 +56,7 @@ services:
     networks:
       edge:
         aliases:
-          - mi-next-app
+          - mi-next-app-dev
 
 volumes:
   mi_next_app_node_modules:

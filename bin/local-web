@@ -18,7 +18,9 @@ usage() {
 Uso: ./bin/local-web <comando> [argumentos]
 
 Comandos:
-  up [servicio...]             Construye e inicia el proxy y las aplicaciones.
+  up [servicio...]             Inicia el proxy y los servicios indicados.
+  build [servicio-build...]    Compila apps y recarga Nginx; sin args compila todas.
+  dev [servicio-dev...]        Inicia el modo opcional con hot reload.
   down                         Detiene el entorno sin borrar volúmenes.
   restart [servicio...]        Reinicia todos los servicios o los indicados.
   reload                       Valida y recarga la configuración de Nginx.
@@ -26,11 +28,14 @@ Comandos:
   logs [servicio...]           Sigue los logs.
   config                       Muestra la configuración Compose combinada.
   site:add DOMINIO HOST PUERTO Crea una configuración Nginx local.
+  site:add-static DOMINIO APP  Sirve el build montado en /srv/apps/APP.
   site:remove DOMINIO          Elimina una configuración Nginx local.
+  hooks:install ...            Instala cambio automático dev/main en un proyecto.
   help                         Muestra esta ayuda.
 
 Ejemplo:
-  ./bin/local-web site:add tienda.test tienda 3000
+  ./bin/local-web build
+  ./bin/local-web site:add-static tienda.test tienda
 EOF
 }
 
@@ -60,10 +65,36 @@ shift || true
 
 case "$command" in
     up)
-        compose up -d --build "$@"
+        compose up -d --build --remove-orphans "$@"
+        ;;
+    build)
+        build_services=("$@")
+        if (( "${#build_services[@]}" == 0 )); then
+            mapfile -t build_services < <(compose --profile build config --services | sed -n '/-build$/p')
+        fi
+        if (( "${#build_services[@]}" == 0 )); then
+            echo "No hay servicios cuyo nombre termine en -build." >&2
+            exit 2
+        fi
+        for build_service in "${build_services[@]}"; do
+            echo "Compilando: $build_service"
+            compose build "$build_service"
+            compose run --rm "$build_service"
+        done
+        compose up -d --remove-orphans proxy
+        compose exec proxy nginx -t
+        compose exec proxy nginx -s reload
+        echo "Build terminado. Abre el dominio .test desde el host."
+        ;;
+    dev)
+        if (( "$#" == 0 )); then
+            compose --profile dev up -d --build --remove-orphans
+        else
+            compose --profile dev up -d --build --remove-orphans proxy "$@"
+        fi
         ;;
     down)
-        compose down
+        compose down --remove-orphans
         ;;
     restart)
         compose restart "$@"
@@ -97,6 +128,19 @@ case "$command" in
         echo "Creado: $destination"
         echo "Asegura que $domain resuelva a 127.0.0.1 y ejecuta: ./bin/local-web reload"
         ;;
+    site:add-static)
+        domain="${1:?Falta DOMINIO}"
+        app_name="${2:?Falta APP}"
+        validate_domain "$domain"
+        validate_host "$app_name"
+        destination="$ROOT_DIR/nginx/sites/$domain.local.conf"
+        sed \
+            -e "s/__DOMAIN__/$domain/g" \
+            -e "s/__APP__/$app_name/g" \
+            "$ROOT_DIR/examples/static-site.conf.template" > "$destination"
+        echo "Creado: $destination"
+        echo "El build debe estar montado en /srv/apps/$app_name dentro del proxy."
+        ;;
     site:remove)
         domain="${1:?Falta DOMINIO}"
         validate_domain "$domain"
@@ -108,6 +152,52 @@ case "$command" in
         rm "$destination"
         echo "Eliminado: $destination"
         ;;
+    hooks:install)
+        project_path="${1:?Falta PROJECT_PATH}"
+        domain="${2:?Falta DOMINIO}"
+        app_name="${3:?Falta APP}"
+        dev_service="${4:?Falta DEV_SERVICE}"
+        dev_port="${5:?Falta DEV_PORT}"
+        build_service="${6:?Falta BUILD_SERVICE}"
+        validate_domain "$domain"
+        validate_host "$app_name"
+        validate_host "$dev_service"
+        validate_port "$dev_port"
+        validate_host "$build_service"
+        project_path="$(cd "$project_path" && pwd)"
+        hooks_dir="$project_path/.git/hooks"
+        [[ -d "$hooks_dir" ]] || {
+            echo "No es un repositorio Git: $project_path" >&2
+            exit 2
+        }
+        for hook in post-commit post-checkout post-merge; do
+            destination="$hooks_dir/$hook"
+            if [[ -e "$destination" ]]; then
+                echo "No se sobrescribe el hook existente: $destination" >&2
+                exit 1
+            fi
+        done
+        for hook in post-commit post-checkout post-merge; do
+            destination="$hooks_dir/$hook"
+            sed \
+                -e "s|__LOCAL_WEB__|$ROOT_DIR|g" \
+                -e "s|__DOMAIN__|$domain|g" \
+                -e "s|__APP__|$app_name|g" \
+                -e "s|__DEV_SERVICE__|$dev_service|g" \
+                -e "s|__DEV_PORT__|$dev_port|g" \
+                -e "s|__BUILD_SERVICE__|$build_service|g" \
+                "$ROOT_DIR/examples/git-hooks/$hook" > "$destination"
+            chmod +x "$destination"
+            echo "Instalado: $destination"
+        done
+        echo "Ejecutando el primer build de $app_name..."
+        "$ROOT_DIR/bin/local-web" site:add-static "$domain" "$app_name"
+        "$ROOT_DIR/bin/local-web" build "$build_service"
+        (
+            cd "$project_path"
+            "$hooks_dir/post-checkout" 0 0 1
+        )
+        ;;
     help|-h|--help)
         usage
         ;;
@@ -117,4 +207,3 @@ case "$command" in
         exit 2
         ;;
 esac
-

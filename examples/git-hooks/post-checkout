@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+if [[ "$(git branch --show-current)" == "main" ]]; then
+    "__LOCAL_WEB__/bin/local-web" site:add-static __DOMAIN__ __APP__
+    "__LOCAL_WEB__/bin/local-web" up proxy
+    "__LOCAL_WEB__/bin/local-web" reload
+else
+    "__LOCAL_WEB__/bin/local-web" site:add __DOMAIN__ __DEV_SERVICE__ __DEV_PORT__
+    "__LOCAL_WEB__/bin/local-web" dev __DEV_SERVICE__
+    "__LOCAL_WEB__/bin/local-web" reload
+fi
+

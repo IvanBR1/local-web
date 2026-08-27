@@ -1,5 +1,36 @@
 services:
-  mi-vite-app:
+  proxy:
+    volumes:
+      - ../mi-vite-app/dist:/srv/apps/mi-vite-app:ro
+
+  mi-vite-app-build:
+    profiles: [build]
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+    working_dir: /workspace
+    init: true
+    command: >-
+      sh -lc "if [ ! -f node_modules/.local-web-install-stamp ] ||
+      [ package-lock.json -nt node_modules/.local-web-install-stamp ]; then
+      npm ci && touch node_modules/.local-web-install-stamp; fi;
+      npm run build;
+      owner_uid=$$(stat -c %u package.json);
+      owner_gid=$$(stat -c %g package.json);
+      chown -R $$owner_uid:$$owner_gid dist"
+    volumes:
+      - ../mi-vite-app:/workspace
+      - mi_vite_app_node_modules:/workspace/node_modules
+      - npm_cache:/root/.npm
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - edge
+
+  mi-vite-app-dev:
+    profiles: [dev]
     build:
       context: .
       dockerfile: docker/node/Dockerfile
@@ -26,7 +57,7 @@ services:
     networks:
       edge:
         aliases:
-          - mi-vite-app
+          - mi-vite-app-dev
 
 volumes:
   mi_vite_app_node_modules:
