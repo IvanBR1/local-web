@@ -1,0 +1,23 @@
+name: local-web
+
+services:
+  proxy:
+    image: nginx:alpine
+    container_name: local-web-proxy
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/sites:/etc/nginx/conf.d:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - edge
+
+networks:
+  edge:
+    name: local-web
+    driver: bridge
+    attachable: true
+
