@@ -1,4 +1,4 @@
 .env
 nginx/sites/*.local.conf
 projects/*.local.compose.yaml
-
+logs/*.log

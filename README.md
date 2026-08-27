@@ -111,7 +111,9 @@ commits ni se comparten con el remoto.
 
 La instalación de hooks hace un primer build incluso si el proyecto ya existía.
 Si TypeScript, Vite o npm fallan, la salida se conserva en la terminal y el flujo
-se detiene antes de anunciar una publicación correcta.
+se detiene antes de anunciar una publicación correcta. Cada ejecución guarda
+también un log local en `logs/<servicio-build>.log`; la carpeta está ignorada por
+Git.
 
 En cualquier rama distinta de `main`:
 
@@ -334,6 +336,9 @@ que también admite contenedores iniciados desde otros proyectos Compose.
 
 `down` conserva los volúmenes de dependencias. No se usa `down -v` para evitar
 borrar accidentalmente las instalaciones almacenadas.
+
+Los errores de compilación quedan en `logs/arquitecturamasr-build.log`. Los logs
+de procesos en ejecución se consultan con `./bin/local-web logs <servicio>`.
 
 ## Verificación manual
 

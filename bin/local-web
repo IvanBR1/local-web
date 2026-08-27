@@ -76,10 +76,17 @@ case "$command" in
             echo "No hay servicios cuyo nombre termine en -build." >&2
             exit 2
         fi
+        mkdir -p "$ROOT_DIR/logs"
         for build_service in "${build_services[@]}"; do
             echo "Compilando: $build_service"
             compose build "$build_service"
-            compose run --rm "$build_service"
+            log_file="$ROOT_DIR/logs/$build_service.log"
+            if compose run --rm "$build_service" 2>&1 | tee "$log_file"; then
+                echo "Log guardado: $log_file"
+            else
+                echo "Falló $build_service. Revisa: $log_file" >&2
+                exit 1
+            fi
         done
         compose up -d --remove-orphans proxy
         compose exec proxy nginx -t
