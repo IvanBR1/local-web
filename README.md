@@ -22,6 +22,22 @@ cp .env.example .env
 Abrir `http://arquitecturamasr.test`. Los cambios en el código se reflejan con
 hot reload; las dependencias viven en volúmenes Docker y no ensucian el proyecto.
 
+### Si Laradock ya usa el puerto 80
+
+Un solo proxy puede publicar el puerto 80. Para usar Local Web como entrada y
+mantener MySQL u otros servicios de Laradock activos, detén únicamente su Nginx:
+
+```bash
+cd /ruta/a/laradock
+docker compose stop nginx
+cd /ruta/a/local-web
+./bin/local-web up
+```
+
+No es necesario detener `mysql`, `postgres`, `redis` ni `workspace`. Para hacer
+una prueba simultánea sin tocar Laradock, configura `HTTP_PORT=8088` en el `.env`
+local y abre `http://arquitecturamasr.test:8088`.
+
 ## Agregar una aplicación hermana
 
 Para Vue, React, Vite o Astro:
@@ -85,3 +101,9 @@ opción sin cambios.
 `down` conserva los volúmenes de dependencias. Para inspeccionar la combinación
 de todos los archivos de `projects/`, usar `./bin/local-web config`.
 
+## Archivos locales y Git
+
+Las configuraciones Nginx creadas con `site:add` terminan en `.local.conf` y no
+se registran en Git. Por ejemplo, la prueba de este repositorio usa
+`nginx/sites/arquitecturamasr.test.local.conf`, visible para Docker pero ignorado
+por Git. La plantilla reutilizable sí está versionada en `examples/`.

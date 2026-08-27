@@ -5,6 +5,12 @@ services:
     image: nginx:alpine
     container_name: local-web-proxy
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/_local-web/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 2s
     ports:
       - "${HTTP_PORT:-80}:80"
     volumes:
@@ -20,4 +26,3 @@ networks:
     name: local-web
     driver: bridge
     attachable: true
-
