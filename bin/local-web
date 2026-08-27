@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+COMPOSE_FILES=(-f "$ROOT_DIR/compose.yaml")
+
+while IFS= read -r project_file; do
+    COMPOSE_FILES+=(-f "$project_file")
+done < <(find "$ROOT_DIR/projects" -maxdepth 1 -type f \
+    \( -name '*.compose.yaml' -o -name '*.local.compose.yaml' \) -print | sort)
+
+compose() {
+    docker compose --project-directory "$ROOT_DIR" "${COMPOSE_FILES[@]}" "$@"
+}
+
+usage() {
+    cat <<'EOF'
+Uso: ./bin/local-web <comando> [argumentos]
+
+Comandos:
+  up [servicio...]             Construye e inicia el proxy y las aplicaciones.
+  down                         Detiene el entorno sin borrar volúmenes.
+  restart [servicio...]        Reinicia todos los servicios o los indicados.
+  reload                       Valida y recarga la configuración de Nginx.
+  ps                           Muestra el estado de los contenedores.
+  logs [servicio...]           Sigue los logs.
+  config                       Muestra la configuración Compose combinada.
+  site:add DOMINIO HOST PUERTO Crea una configuración Nginx local.
+  site:remove DOMINIO          Elimina una configuración Nginx local.
+  help                         Muestra esta ayuda.
+
+Ejemplo:
+  ./bin/local-web site:add tienda.test tienda 3000
+EOF
+}
+
+validate_domain() {
+    [[ "$1" =~ ^[a-z0-9][a-z0-9.-]*\.test$ ]] || {
+        echo "Dominio inválido: '$1'. Debe terminar en .test." >&2
+        exit 2
+    }
+}
+
+validate_host() {
+    [[ "$1" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]] || {
+        echo "Host/servicio inválido: '$1'." >&2
+        exit 2
+    }
+}
+
+validate_port() {
+    [[ "$1" =~ ^[0-9]+$ ]] && (( "$1" >= 1 && "$1" <= 65535 )) || {
+        echo "Puerto inválido: '$1'." >&2
+        exit 2
+    }
+}
+
+command="${1:-help}"
+shift || true
+
+case "$command" in
+    up)
+        compose up -d --build "$@"
+        ;;
+    down)
+        compose down
+        ;;
+    restart)
+        compose restart "$@"
+        ;;
+    reload)
+        compose exec proxy nginx -t
+        compose exec proxy nginx -s reload
+        ;;
+    ps)
+        compose ps "$@"
+        ;;
+    logs)
+        compose logs -f --tail=100 "$@"
+        ;;
+    config)
+        compose config "$@"
+        ;;
+    site:add)
+        domain="${1:?Falta DOMINIO}"
+        upstream_host="${2:?Falta HOST}"
+        upstream_port="${3:?Falta PUERTO}"
+        validate_domain "$domain"
+        validate_host "$upstream_host"
+        validate_port "$upstream_port"
+        destination="$ROOT_DIR/nginx/sites/$domain.local.conf"
+        sed \
+            -e "s/__DOMAIN__/$domain/g" \
+            -e "s/__UPSTREAM_HOST__/$upstream_host/g" \
+            -e "s/__UPSTREAM_PORT__/$upstream_port/g" \
+            "$ROOT_DIR/examples/site.conf.template" > "$destination"
+        echo "Creado: $destination"
+        echo "Asegura que $domain resuelva a 127.0.0.1 y ejecuta: ./bin/local-web reload"
+        ;;
+    site:remove)
+        domain="${1:?Falta DOMINIO}"
+        validate_domain "$domain"
+        destination="$ROOT_DIR/nginx/sites/$domain.local.conf"
+        if [[ ! -f "$destination" ]]; then
+            echo "No existe: $destination" >&2
+            exit 1
+        fi
+        rm "$destination"
+        echo "Eliminado: $destination"
+        ;;
+    help|-h|--help)
+        usage
+        ;;
+    *)
+        echo "Comando desconocido: $command" >&2
+        usage >&2
+        exit 2
+        ;;
+esac
+

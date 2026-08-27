@@ -1,0 +1,32 @@
+services:
+  mi-next-app:
+    build:
+      context: .
+      dockerfile: docker/node/Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+    working_dir: /workspace
+    init: true
+    command: >-
+      sh -lc "if [ ! -f node_modules/.local-web-install-stamp ] ||
+      [ package-lock.json -nt node_modules/.local-web-install-stamp ]; then
+      npm ci && touch node_modules/.local-web-install-stamp; fi;
+      npm run dev -- --hostname 0.0.0.0 --port 3000"
+    environment:
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ../mi-next-app:/workspace
+      - mi_next_app_node_modules:/workspace/node_modules
+      - npm_cache:/root/.npm
+    expose:
+      - "3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      edge:
+        aliases:
+          - mi-next-app
+
+volumes:
+  mi_next_app_node_modules:
+  npm_cache:
